@@ -58,7 +58,7 @@ namespace Blacknight2u.SARHControl
     {
         public const string PluginGuid = "blacknight2u.sarhcontrol";
         public const string PluginName = "Radar Missile Control";
-        public const string PluginVersion = "0.5.3";
+        public const string PluginVersion = "0.5.4";
 
         private const byte ProtocolVersion = 6;
         private const float SettingsWindowWidth = 520f;
@@ -128,11 +128,17 @@ namespace Blacknight2u.SARHControl
         internal static float SpeedMultiplier => ReadPercent(CurrentPreset?.SpeedPercent, 50f);
         internal static float AimErrorFraction => Mathf.Clamp((CurrentPreset?.AimErrorPercent.Value ?? 4f) / 100f, 0f, 0.1f);
 
+        // The game logs an error on every access to NetworkManagerNuclearOption.i made
+        // before its asynchronous startup load completes. From 0.35 that load spans many
+        // frames, so per-frame callers must ask IsLoaded first.
+        private static NetworkManagerNuclearOption LoadedNetworkManager =>
+            NetworkManagerNuclearOption.IsLoaded ? NetworkManagerNuclearOption.i : null;
+
         internal static bool IsAuthoritativeHost
         {
             get
             {
-                NetworkManagerNuclearOption manager = NetworkManagerNuclearOption.i;
+                NetworkManagerNuclearOption manager = LoadedNetworkManager;
                 return manager != null && manager.Server != null && manager.Server.Active;
             }
         }
@@ -760,13 +766,13 @@ namespace Blacknight2u.SARHControl
 
         private static bool IsConnectedClient()
         {
-            NetworkManagerNuclearOption manager = NetworkManagerNuclearOption.i;
+            NetworkManagerNuclearOption manager = LoadedNetworkManager;
             return manager != null && manager.Client != null && manager.Client.Active && !IsAuthoritativeHost;
         }
 
         private void EnsureNetworkRegistration()
         {
-            NetworkManagerNuclearOption manager = NetworkManagerNuclearOption.i;
+            NetworkManagerNuclearOption manager = LoadedNetworkManager;
             if (manager == null)
             {
                 return;

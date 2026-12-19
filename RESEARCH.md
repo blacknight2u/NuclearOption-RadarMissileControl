@@ -1,5 +1,31 @@
 # Investigation notes
 
+## Nuclear Option 0.35.2 compatibility (2026-12-19)
+
+- Steam build 27525286, Unity 6000.3.28f1, Mono scripting backend. The game reports
+  `Application.version` as `0.35`; `Assembly-CSharp.dll` SHA-256
+  `04af2c0aa7544d3f8502fb5a69d18abdcc4f261cc26978e0a2918d0fbafca915`.
+- All seven Harmony targets, ten reflected fields and their signatures are unchanged
+  from 0.34.6. The seeker classes only adopted Unity 6's `Rigidbody.linearVelocity`;
+  `ARHSeeker.Seek` now arms before its no-target early return. Neither affects the
+  hooks. Legacy `UnityEngine.Input` and IMGUI are still used by the game itself.
+- One code change in v0.5.4: per-frame callers read the network manager through
+  `NetworkManagerNuclearOption.IsLoaded` first. The game logs an error on every
+  `NetworkManagerNuclearOption.i` access made before its startup load completes. On
+  0.34.6 that window was about five frames; on 0.35 the load is asynchronous and the
+  unguarded v0.5.3 code logged the error on every frame until it finished (3,070
+  lines in the headless run below). Configuration, authority rules, presets and
+  protocol version 6 are unchanged.
+- Release build with warnings treated as errors: zero warnings and errors.
+- `scripts/Test-GameCompatibility.ps1`: seven Harmony targets and hook arguments, ten
+  reflected fields and 29 compiled game/network references all pass.
+- Headless runtime check in an isolated copy of the game (batch mode, no graphics
+  device, hidden password-protected dedicated server, BepInEx 5.4.23.4) using the
+  exact DLL from `SARHControl-v0.5.4.zip`: the plugin loaded, Harmony reported all
+  seven patched methods, and the run logged no Unity errors or exceptions.
+- Not run: the F7/F8 interface in a rendered client, any missile launch or flight,
+  and any multiplayer session with a second machine.
+
 ## Nuclear Option 0.34.6 compatibility (2026-11-07)
 
 - Steam build 26327221; `Assembly-CSharp.dll` SHA-256
