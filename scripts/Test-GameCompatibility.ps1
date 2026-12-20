@@ -3,8 +3,7 @@ param(
     [Parameter(Mandatory)][string]$PluginAssembly,
     [Parameter(Mandatory)][string]$SourceDirectory,
     [Parameter(Mandatory)][string]$OutputPath,
-    [string]$GameDir = 'C:\Program Files (x86)\Steam\steamapps\common\Nuclear Option',
-    [string]$BlueprinterAssembly
+    [string]$GameDir = 'C:\Program Files (x86)\Steam\steamapps\common\Nuclear Option'
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -Path (Join-Path $GameDir 'BepInEx\core\Mono.Cecil.dll')
@@ -25,11 +24,6 @@ function Add-Types($items) {
     }
 }
 Add-Types $game.MainModule.Types
-$blueprinter = $null
-if ($BlueprinterAssembly) {
-    $blueprinter = [Mono.Cecil.AssemblyDefinition]::ReadAssembly((Resolve-Path -LiteralPath $BlueprinterAssembly).Path, $reader)
-    Add-Types $blueprinter.MainModule.Types
-}
 $failures = [Collections.Generic.List[string]]::new()
 $patches = [Collections.Generic.List[object]]::new()
 $fields = [Collections.Generic.List[object]]::new()
@@ -65,23 +59,9 @@ try {
                 if ($arg.Type.FullName -eq 'System.String') { $targetName = [string]$arg.Value }
             }
         }
-        if (!$targetName) {
-            $selector = $patch.Methods | Where-Object { $_.Name -in @('TargetMethod', 'TargetMethods') } | Select-Object -First 1
-            if ($selector -and $selector.HasBody) {
-                foreach ($instruction in $selector.Body.Instructions) {
-                    if ($instruction.OpCode.Name -eq 'ldtoken' -and $instruction.Operand -is [Mono.Cecil.TypeReference] -and !$targetType) { $targetType = $instruction.Operand.FullName }
-                    if ($instruction.OpCode.Name -eq 'ldstr' -and !$targetName) { $targetName = [string]$instruction.Operand }
-                }
-                if ($targetName -match '^([^:]+):(.+)$') { $targetType = $Matches[1]; $targetName = $Matches[2] }
-                if ($selector.Name -eq 'TargetMethods' -and $targetType -eq 'WeaponSelector') { $targetName = 'Initialize' }
-            }
-        }
         $targets = @($types[$targetType].Methods | Where-Object Name -EQ $targetName)
-        if ($patch.Name -eq 'F117FixedJammerSelectorPatch') {
-            $targets = @($targets | Where-Object { 'HardpointSet' -in $_.Parameters.ParameterType.FullName })
-        }
         if (!$targets.Count) { $failures.Add("Missing Harmony target: $($patch.Name) => ${targetType}.${targetName}") }
-        elseif ($targets.Count -gt 1 -and $patch.Name -ne 'F117FixedJammerSelectorPatch') { $failures.Add("Ambiguous Harmony target: ${targetType}.${targetName}") }
+        elseif ($targets.Count -gt 1) { $failures.Add("Ambiguous Harmony target: ${targetType}.${targetName}") }
         foreach ($target in $targets) {
             foreach ($hook in @($patch.Methods | Where-Object { $_.Name -in @('Prefix', 'Postfix') })) {
                 foreach ($parameter in $hook.Parameters) {
@@ -134,7 +114,6 @@ try {
         gameAssemblySha256 = (Get-FileHash -LiteralPath $gamePath -Algorithm SHA256).Hash.ToLowerInvariant()
         plugin = $mod.Name.FullName
         pluginSha256 = (Get-FileHash -LiteralPath $PluginAssembly -Algorithm SHA256).Hash.ToLowerInvariant()
-        blueprinterSha256 = $(if ($BlueprinterAssembly) { (Get-FileHash -LiteralPath $BlueprinterAssembly -Algorithm SHA256).Hash.ToLowerInvariant() } else { $null })
         patches = @($patches.ToArray())
         reflectedFields = @($fields.ToArray())
         compiledReferences = @($references.ToArray())
@@ -147,6 +126,5 @@ try {
 } finally {
     $mod.Dispose()
     $game.Dispose()
-    if ($blueprinter) { $blueprinter.Dispose() }
     $resolver.Dispose()
 }

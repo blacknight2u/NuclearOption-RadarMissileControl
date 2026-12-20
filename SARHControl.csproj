@@ -5,7 +5,7 @@
     <Nullable>disable</Nullable>
     <AssemblyName>SARHControl</AssemblyName>
     <RootNamespace>Blacknight2u.SARHControl</RootNamespace>
-    <Version>0.5.4</Version>
+    <Version>0.5.5</Version>
     <Authors>blacknight2u</Authors>
     <Description>Host-controlled SARH and ARH missile presets with configurable scope, guidance, accuracy, thrust, and speed for Nuclear Option.</Description>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
@@ -13,7 +13,10 @@
     <DebugType>embedded</DebugType>
     <Optimize>true</Optimize>
     <Deterministic>true</Deterministic>
-    <PathMap>$(MSBuildProjectDirectory)=.</PathMap>
+    <!-- Keep build-machine paths and commit ids out of the DLL; symbols stay embedded for stack traces. -->
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <EnableSourceLink>false</EnableSourceLink>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <GameDir Condition="'$(GameDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Nuclear Option</GameDir>
     <ManagedDir>$(GameDir)\NuclearOption_Data\Managed</ManagedDir>
     <BepInExCoreDir>$(GameDir)\BepInEx\core</BepInExCoreDir>
@@ -22,6 +25,15 @@
   <Target Name="ValidateGameReferences" BeforeTargets="ResolveReferences">
     <Error Condition="!Exists('$(ManagedDir)\Assembly-CSharp.dll')" Text="Nuclear Option was not found at $(GameDir). Pass -p:GameDir=... to dotnet build." />
     <Error Condition="!Exists('$(BepInExCoreDir)\BepInEx.dll')" Text="BepInEx 5 was not found under $(GameDir)\BepInEx\core." />
+  </Target>
+
+  <!-- Map local paths to /_/ just before compiling, longest prefix first. -->
+  <Target Name="MapBuildMachinePaths" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <IntermediateFullPath>$([System.IO.Path]::GetFullPath($([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)'))))</IntermediateFullPath>
+      <PathMap>$(IntermediateFullPath)=/_/obj/,$(MSBuildProjectDirectory)=/_/</PathMap>
+      <PathMap Condition="'$(UserProfile)' != ''">$(PathMap),$(UserProfile)=/_/home/</PathMap>
+    </PropertyGroup>
   </Target>
 
   <ItemGroup>
@@ -47,10 +59,6 @@
     </Reference>
     <Reference Include="UnityEngine.CoreModule">
       <HintPath>$(ManagedDir)\UnityEngine.CoreModule.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityEngine.InputLegacyModule">
-      <HintPath>$(ManagedDir)\UnityEngine.InputLegacyModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="UnityEngine.IMGUIModule">

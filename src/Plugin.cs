@@ -12,18 +12,6 @@ using UnityEngine;
 
 namespace Blacknight2u.SARHControl
 {
-    internal enum LegacyMode
-    {
-        Vanilla = 0,
-        Nerfed = 1,
-        [Obsolete("Legacy configuration name; use Nerfed.")]
-        Nerf50 = Nerfed,
-        [Obsolete("Legacy configuration name; use Nerfed.")]
-        Nerf80 = Nerfed,
-        // Kept only so v0.5.0 configuration files can be migrated.
-        Disabled = 2
-    }
-
     public enum ActivePreset
     {
         Vanilla = 0,
@@ -58,7 +46,7 @@ namespace Blacknight2u.SARHControl
     {
         public const string PluginGuid = "blacknight2u.sarhcontrol";
         public const string PluginName = "Radar Missile Control";
-        public const string PluginVersion = "0.5.4";
+        public const string PluginVersion = "0.5.5";
 
         private const byte ProtocolVersion = 6;
         private const float SettingsWindowWidth = 520f;
@@ -79,7 +67,6 @@ namespace Blacknight2u.SARHControl
             internal ConfigEntry<float> AimErrorPercent;
         }
 
-        private static ConfigEntry<int> configurationVersion;
         private static ConfigEntry<ActivePreset> activePreset;
         private static ConfigEntry<KeyboardShortcut> toggleShortcut;
         private static ConfigEntry<KeyboardShortcut> panelShortcut;
@@ -128,9 +115,8 @@ namespace Blacknight2u.SARHControl
         internal static float SpeedMultiplier => ReadPercent(CurrentPreset?.SpeedPercent, 50f);
         internal static float AimErrorFraction => Mathf.Clamp((CurrentPreset?.AimErrorPercent.Value ?? 4f) / 100f, 0f, 0.1f);
 
-        // The game logs an error on every access to NetworkManagerNuclearOption.i made
-        // before its asynchronous startup load completes. From 0.35 that load spans many
-        // frames, so per-frame callers must ask IsLoaded first.
+        // The game logs an error on every NetworkManagerNuclearOption.i access before its
+        // startup load completes, so per-frame callers check IsLoaded first.
         private static NetworkManagerNuclearOption LoadedNetworkManager =>
             NetworkManagerNuclearOption.IsLoaded ? NetworkManagerNuclearOption.i : null;
 
@@ -145,15 +131,7 @@ namespace Blacknight2u.SARHControl
 
         private void Awake()
         {
-            configurationVersion = Config.Bind("General", "Configuration version", 0, "Internal migration version. Do not edit.");
-            if (configurationVersion.Value < 1)
-            {
-                MigrateLegacyConfiguration();
-            }
-            else
-            {
-                BindCurrentConfiguration();
-            }
+            BindCurrentConfiguration();
             panelShortcut = Config.Bind(
                 "General",
                 "Host settings shortcut",
@@ -178,7 +156,7 @@ namespace Blacknight2u.SARHControl
 
         private void BindCurrentConfiguration()
         {
-            activePreset = Config.Bind("General", "Active preset", ActivePreset.Vanilla,
+            activePreset = Config.Bind("General", "Active preset", ActivePreset.Preset1,
                 "F8 cycles Vanilla, Preset 1, and Preset 2. Only the host/server controls the active preset.");
             toggleShortcut = Config.Bind("General", "Cycle shortcut", new KeyboardShortcut(KeyCode.F8),
                 "Host-only shortcut that cycles Vanilla, Preset 1, and Preset 2.");
@@ -186,50 +164,6 @@ namespace Blacknight2u.SARHControl
                 50f, 50f, 50f, 50f, 50f, 4f);
             preset2 = BindPreset("Preset 2", true, true, true, false, false, false,
                 0f, 0f, 0f, 0f, 0f, 0f);
-            RemoveUnusedPresetSettings();
-        }
-
-        private void MigrateLegacyConfiguration()
-        {
-            ConfigEntry<LegacyMode> legacyHostMode = Config.Bind("General", "Host mode", LegacyMode.Nerfed, "Legacy setting.");
-            Config.Bind("General", "Mode", legacyHostMode.Value, "Legacy setting.");
-            ConfigEntry<KeyboardShortcut> legacyHostToggle = Config.Bind("General", "Host toggle shortcut", new KeyboardShortcut(KeyCode.F8), "Legacy setting.");
-            Config.Bind("General", "Toggle shortcut", legacyHostToggle.Value, "Legacy setting.");
-            ConfigEntry<bool> oldSarh = Config.Bind("Missile types", "Affect SARH", true, "Legacy setting.");
-            ConfigEntry<bool> oldArh = Config.Bind("Missile types", "Affect ARH", true, "Legacy setting.");
-            ConfigEntry<bool> oldAiPlayer = Config.Bind("Engagements", "AI to Player", true, "Legacy setting.");
-            ConfigEntry<bool> oldAiAi = Config.Bind("Engagements", "AI to AI", false, "Legacy setting.");
-            ConfigEntry<bool> oldPlayerAi = Config.Bind("Engagements", "Player to AI", false, "Legacy setting.");
-            ConfigEntry<bool> oldPlayerPlayer = Config.Bind("Engagements", "Player to Player", false, "Legacy setting.");
-            ConfigEntry<float> oldTracking = BindPercent("Nerfed mode", "Tracking strength", 50f, "Legacy setting.");
-            ConfigEntry<float> oldLock = BindPercent("Nerfed mode", "Lock persistence", 50f, "Legacy setting.");
-            ConfigEntry<float> oldJam = BindPercent("Nerfed mode", "Jam tolerance", 50f, "Legacy setting.");
-            ConfigEntry<float> oldThrust = BindPercent("Nerfed mode", "Motor thrust", 50f, "Legacy setting.");
-            ConfigEntry<float> oldSpeed = BindPercent("Nerfed mode", "Top speed", 50f, "Legacy setting.");
-            ConfigEntry<float> oldAim = BindAimError("Nerfed mode", 4f);
-
-            LegacyMode oldMode = legacyHostMode.Value;
-            activePreset = Config.Bind("General", "Active preset",
-                oldMode == LegacyMode.Vanilla ? ActivePreset.Vanilla :
-                oldMode == LegacyMode.Disabled ? ActivePreset.Preset2 : ActivePreset.Preset1,
-                "F8 cycles Vanilla, Preset 1, and Preset 2.");
-            toggleShortcut = Config.Bind("General", "Cycle shortcut", legacyHostToggle.Value,
-                "Host-only shortcut that cycles Vanilla, Preset 1, and Preset 2.");
-            preset1 = BindPreset("Preset 1",
-                true, true, true, false, false, false, 50f, 50f, 50f, 50f, 50f, 4f);
-            preset2 = BindPreset("Preset 2",
-                true, true, true, false, false, false, 0f, 0f, 0f, 0f, 0f, 0f);
-
-            SetPreset(preset1,
-                oldSarh.Value, oldArh.Value, oldAiPlayer.Value, oldAiAi.Value, oldPlayerAi.Value, oldPlayerPlayer.Value,
-                oldTracking.Value, oldLock.Value, oldJam.Value, oldThrust.Value, oldSpeed.Value, oldAim.Value);
-            SetPresetScope(preset2,
-                oldSarh.Value, oldArh.Value, oldAiPlayer.Value, oldAiAi.Value, oldPlayerAi.Value, oldPlayerPlayer.Value);
-
-            configurationVersion.Value = 1;
-            RemoveLegacyConfiguration();
-            Config.Save();
-            Logger.LogInfo("Migrated v0.5.0 settings into Preset 1; Preset 2 keeps the same scope and uses editable defaults.");
         }
 
         private PresetConfig BindPreset(string section,
@@ -261,56 +195,6 @@ namespace Blacknight2u.SARHControl
             "Aim error percent of range", value, new ConfigDescription(
                 "Moving aim error as a percentage of remaining range. Zero disables added error.",
                 new AcceptableValueRange<float>(0f, 10f)));
-
-        private static void SetPreset(PresetConfig preset,
-            bool sarh, bool arh, bool aiPlayer, bool aiAi, bool playerAi, bool playerPlayer,
-            float tracking, float lockPersistence, float jam, float thrust, float speed, float aimError)
-        {
-            SetPresetScope(preset, sarh, arh, aiPlayer, aiAi, playerAi, playerPlayer);
-            preset.TrackingPercent.Value = tracking;
-            preset.LockPercent.Value = lockPersistence;
-            preset.JamPercent.Value = jam;
-            preset.ThrustPercent.Value = thrust;
-            preset.SpeedPercent.Value = speed;
-            preset.AimErrorPercent.Value = aimError;
-        }
-
-        private static void SetPresetScope(PresetConfig preset,
-            bool sarh, bool arh, bool aiPlayer, bool aiAi, bool playerAi, bool playerPlayer)
-        {
-            preset.AffectSarh.Value = sarh;
-            preset.AffectArh.Value = arh;
-            preset.AiToPlayer.Value = aiPlayer;
-            preset.AiToAi.Value = aiAi;
-            preset.PlayerToAi.Value = playerAi;
-            preset.PlayerToPlayer.Value = playerPlayer;
-        }
-
-        private void RemoveLegacyConfiguration()
-        {
-            foreach (ConfigDefinition definition in new[]
-            {
-                new ConfigDefinition("General", "Host mode"), new ConfigDefinition("General", "Mode"),
-                new ConfigDefinition("General", "Host toggle shortcut"), new ConfigDefinition("General", "Toggle shortcut"),
-                new ConfigDefinition("Preset 1", "Effect"), new ConfigDefinition("Preset 2", "Effect"),
-                new ConfigDefinition("Missile types", "Affect SARH"), new ConfigDefinition("Missile types", "Affect ARH"),
-                new ConfigDefinition("Engagements", "AI to Player"), new ConfigDefinition("Engagements", "AI to AI"),
-                new ConfigDefinition("Engagements", "Player to AI"), new ConfigDefinition("Engagements", "Player to Player"),
-                new ConfigDefinition("Nerfed mode", "Tracking strength"), new ConfigDefinition("Nerfed mode", "Lock persistence"),
-                new ConfigDefinition("Nerfed mode", "Jam tolerance"), new ConfigDefinition("Nerfed mode", "Motor thrust"),
-                new ConfigDefinition("Nerfed mode", "Top speed"), new ConfigDefinition("Nerfed mode", "Aim error percent of range")
-            }) Config.Remove(definition);
-        }
-
-        private void RemoveUnusedPresetSettings()
-        {
-            bool removedAny = false;
-            foreach (ConfigDefinition definition in new[]
-            {
-                new ConfigDefinition("Preset 1", "Effect"), new ConfigDefinition("Preset 2", "Effect")
-            }) removedAny |= Config.Remove(definition);
-            if (removedAny) Config.Save();
-        }
 
         private void Update()
         {

@@ -62,8 +62,8 @@ if (Test-Path -LiteralPath $staging) {
     Remove-Item -LiteralPath $staging -Recurse -Force
 }
 New-Item -ItemType Directory -Path $staging -Force | Out-Null
+$dllHash = (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash.ToLowerInvariant()
 
-$dll = Join-Path $projectRoot "bin\$Configuration\SARHControl.dll"
 Copy-Item -LiteralPath $dll -Destination $staging
 Copy-Item -LiteralPath (Join-Path $projectRoot 'README.md') -Destination $staging
 Copy-Item -LiteralPath (Join-Path $projectRoot 'LICENSE') -Destination $staging
@@ -82,7 +82,7 @@ $meta = [ordered]@{
         type = 'plugin'
         gameVersion = $gameVersion
         downloadUrl = $downloadUrl
-        hash = $null
+        hash = "sha256:$dllHash"
         extends = $null
         dependencies = @()
         incompatibilities = @()
@@ -117,10 +117,8 @@ $manifest = [ordered]@{
         }
     )
 }
-$manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $artifacts 'manifest-entry.example.json') -Encoding utf8
 $manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $artifacts "$modId.json") -Encoding utf8
 
 Write-Host "Package: $zipPath"
 Write-Host "SHA-256: $zipHash"
-Write-Host "NOMM manifest template: $(Join-Path $artifacts 'manifest-entry.example.json')"
 Write-Host "NOMNOM submission file: $(Join-Path $artifacts "$modId.json")"
